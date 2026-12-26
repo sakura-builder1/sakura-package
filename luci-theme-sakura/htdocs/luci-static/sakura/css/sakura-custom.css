@@ -274,3 +274,26 @@ body .main .main-left .nav li a[data-name="istore"]:first-child::before {
 		height: 19px !important;
 	}
 }
+
+/* ============================================================
+   passwall 节点导入弹框：毛玻璃 + 大圆角（2026-12-26）
+   模板 node_list.htm 里写死了 background:white，这里覆盖
+   ============================================================ */
+body[data-page^="admin-services-passwall"] #modal-mask {
+	background: rgba(90, 52, 70, 0.22) !important;
+	backdrop-filter: blur(4px) !important;
+	-webkit-backdrop-filter: blur(4px) !important;
+}
+body[data-page^="admin-services-passwall"] #add_link_div,
+body[data-page^="admin-services-passwall"] #reassign_group_div {
+	background: rgba(255, 250, 253, 0.72) !important;
+	backdrop-filter: blur(22px) saturate(1.35) !important;
+	-webkit-backdrop-filter: blur(22px) saturate(1.35) !important;
+	border: 1px solid rgba(255, 255, 255, var(--blur-opacity, 0.55)) !important;
+	border-radius: 20px !important;
+	box-shadow: 0 12px 36px rgba(120, 80, 120, 0.22) !important;
+}
+body[data-page^="admin-services-passwall"] #add_link_div h3,
+body[data-page^="admin-services-passwall"] #reassign_group_div h3 {
+	color: #6B2E4A !important;
+}

@@ -128,7 +128,7 @@ function darken(hex, f) {
 	<link rel="manifest" href="{{ media }}/icon/manifest.json" crossorigin="use-credentials">
 
 	<link rel="stylesheet" href="{{ media }}/css/cascade.css?v=2.4.3-sakura2">
-	<link rel="stylesheet" href="{{ media }}/css/sakura-custom.css?v=6">
+	<link rel="stylesheet" href="{{ media }}/css/sakura-custom.css?v=7">
 	<link rel="stylesheet" href="{{ media }}/css/sakura-login.css?v=11">
 	
 	<style title="text/css">
