@@ -13,7 +13,10 @@
 ## 安装
 
 ```sh
+# OpenWrt ≤ 24.10
 opkg install luci-app-sakura-config_*.ipk luci-i18n-sakura-config-zh-cn_*.ipk
+# OpenWrt ≥ 25.12
+apk add --allow-untrusted luci-app-sakura-config_*.apk luci-i18n-sakura-config-zh-cn_*.apk
 ```
 
 安装后菜单位置：**系统 → 樱花主题配置**

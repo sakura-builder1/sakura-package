@@ -16,6 +16,57 @@ gb() {
 }
 reply() { printf '%s' "$1"; }
 
+# ── 包管理器适配：OpenWrt ≤24.10 用 opkg，≥25.12 用 apk ──
+if command -v apk >/dev/null 2>&1; then PKG_MGR=apk
+elif command -v opkg >/dev/null 2>&1; then PKG_MGR=opkg
+else PKG_MGR=none; fi
+
+# 已安装包：统一输出成 opkg list-installed 的「包名 - 版本」格式
+pkg_installed() {
+	if [ "$PKG_MGR" = apk ]; then
+		apk list --installed --manifest 2>/dev/null | awk 'NF >= 2 { print $1 " - " $2 }'
+	else
+		opkg list-installed 2>/dev/null
+	fi
+}
+# 是否已安装（包名精确匹配）
+pkg_is_installed() {
+	if [ "$PKG_MGR" = apk ]; then
+		apk info -e "$1" >/dev/null 2>&1
+	else
+		opkg list-installed 2>/dev/null | grep -q "^$1 "
+	fi
+}
+# 软件源里有没有这个包
+pkg_in_feed() {
+	if [ "$PKG_MGR" = apk ]; then
+		[ -n "$(apk search -x "$1" 2>/dev/null)" ]
+	else
+		opkg list 2>/dev/null | grep -q "^$1 "
+	fi
+}
+# 搜索软件源（关键字）
+pkg_search() {
+	if [ "$PKG_MGR" = apk ]; then
+		apk search -v "$1" 2>/dev/null | head -25
+	else
+		opkg list 2>/dev/null | grep -i -- "$1" | head -25
+	fi
+}
+# 安装 / 卸载
+pkg_install() {
+	if [ "$PKG_MGR" = apk ]; then apk add "$1" 2>&1; else opkg install "$1" 2>&1; fi
+}
+pkg_remove() {
+	if [ "$PKG_MGR" = apk ]; then apk del "$1" 2>&1; else opkg remove "$1" 2>&1; fi
+}
+# 谁依赖这个包（opkg depends -A 的等价物）
+pkg_rdepends() {
+	if [ "$PKG_MGR" = apk ]; then apk info -r "$1" 2>/dev/null | head -10
+	else opkg depends -A "$1" 2>/dev/null | head -10
+	fi
+}
+
 # 允许被重启的服务白名单 ✓（不在名单里的一律拒绝 ✓）
 SVC_ALLOW="dnsmasq network wifi uhttpd dropbear rpcd cron odhcpd firewall nlbwmon mdns miniupnpd"
 
@@ -137,12 +188,12 @@ t_read_uci() {
 t_read_packages() {
 	KW=$(printf '%s' "$1" | jsonfilter -e '@.keyword' 2>/dev/null)
 	if [ -n "$KW" ]; then
-		opkg list-installed 2>/dev/null | grep -i -- "$KW" | head -40
+		pkg_installed | grep -i -- "$KW" | head -40
 	else
 		echo "=== 已安装的 LuCI 插件/主题 ==="
-		opkg list-installed 2>/dev/null | grep -iE '^luci-(app|theme|mod)' | head -50
+		pkg_installed | grep -iE '^luci-(app|theme|mod)' | head -50
 		echo "=== 已安装的服务类软件包（部分）==="
-		opkg list-installed 2>/dev/null | grep -iE 'dnsmasq|odhcpd|firewall4|nlbw|sing-box|passwall|hysteria|mosdns|smartdns' | head -20
+		pkg_installed | grep -iE 'dnsmasq|odhcpd|firewall4|nlbw|sing-box|passwall|hysteria|mosdns|smartdns' | head -20
 	fi
 }
 
@@ -258,7 +309,7 @@ t_service_action() {
 
 # ────────────── 软件包管理 ✓（装/卸插件 ✗ 需要写权限 ✓）──────────────
 # 绝不能卸的核心包 ✗（卸了路由器就废了 ✓）
-PKG_FORBID="base-files busybox libc procd ubus uci opkg netifd firewall4 dnsmasq odhcpd dropbear luci luci-base luci-mod-admin-full"
+PKG_FORBID="base-files busybox libc procd ubus uci opkg apk apk-tools netifd firewall4 dnsmasq odhcpd dropbear luci luci-base luci-mod-admin-full"
 
 t_install_package() {
 	[ "$(gb allow_actions 0)" != "1" ] && { echo "操作被拒绝：只读模式 ✗"; return; }
@@ -267,19 +318,19 @@ t_install_package() {
 	case "$P" in *[!A-Za-z0-9_.+-]*) echo "非法的包名「$P」"; return ;; esac
 
 	# 先看看是不是已经装了 ✓
-	if opkg list-installed 2>/dev/null | grep -q "^$P "; then
+	if pkg_is_installed "$P"; then
 		echo "包「$P」已经装过了 ✓"
-		opkg list-installed 2>/dev/null | grep "^$P "
+		pkg_installed | grep "^$P "
 		return
 	fi
 	# 在源里找一下 ✓
-	if ! opkg list 2>/dev/null | grep -q "^$P "; then
+	if ! pkg_in_feed "$P"; then
 		echo "包「$P」在软件源里没找到 ✗"
 		echo "（可能名称不对 ✗ 可以让我用 read_packages 或搜索相似名字）"
 		return
 	fi
 
-	OUT=$(opkg install "$P" 2>&1); CODE=$?
+	OUT=$(pkg_install "$P"); CODE=$?
 	if [ "$CODE" = "0" ]; then
 		echo "已安装「$P」✓"
 		echo "$OUT" | tail -12
@@ -303,8 +354,8 @@ t_remove_package() {
 	done
 
 	# 看看会连带卸掉什么 ✓
-	DEP=$(opkg depends -A "$P" 2>/dev/null | head -10)
-	OUT=$(opkg remove "$P" 2>&1); CODE=$?
+	DEP=$(pkg_rdepends "$P")
+	OUT=$(pkg_remove "$P"); CODE=$?
 	if [ "$CODE" = "0" ]; then
 		echo "已卸载「$P」✓"
 		echo "$OUT" | tail -12
@@ -319,10 +370,10 @@ t_search_package() {
 	KW=$(printf '%s' "$1" | jsonfilter -e '@.keyword' 2>/dev/null)
 	[ -n "$KW" ] || { echo "需要 keyword 参数"; return; }
 	echo "=== 搜索「$KW」==="
-	opkg list 2>/dev/null | grep -i -- "$KW" | head -25
+	pkg_search "$KW"
 	echo ""
 	echo "=== 其中已安装的 ==="
-	opkg list-installed 2>/dev/null | grep -i -- "$KW" | head -15
+	pkg_installed | grep -i -- "$KW" | head -15
 }
 
 
@@ -601,7 +652,8 @@ t_run_shell() {
 		'mkfs' 'mtd[[:space:]]+write' 'dd[[:space:]]+if=.*of=/dev/' \
 		':\(\)[[:space:]]*\{' 'chmod[[:space:]]+-R[[:space:]]+0*' \
 		'>[[:space:]]*/dev/(sd|mmcblk|mtd)' '>/etc/(passwd|shadow|config/live2d)' \
-		'opkg[[:space:]]+(remove|--force-remove)[[:space:]]+(base-files|busybox|libc|procd|ubus|uci|opkg|netifd|firewall4|dnsmasq|odhcpd)' \
+		'opkg[[:space:]]+(remove|--force-remove)[[:space:]]+(base-files|busybox|libc|procd|ubus|uci|opkg|apk|apk-tools|netifd|firewall4|dnsmasq|odhcpd)' \
+		'apk[[:space:]]+(del|remove)[[:space:]]+(base-files|busybox|libc|procd|ubus|uci|opkg|apk|apk-tools|netifd|firewall4|dnsmasq|odhcpd)' \
 		'sysupgrade[[:space:]]+-f' 'reboot[[:space:]]+-f' 'kill[[:space:]]+-9[[:space:]]+1$' \
 		'init[[:space:]]+0' 'halt' 'poweroff' ; do
 		if printf '%s' "$CMD" | grep -qE "$pat" 2>/dev/null; then

@@ -67,7 +67,8 @@
 ## 安装
 
 ```
-opkg install luci-app-live2d_*.ipk
+opkg install luci-app-live2d_*.ipk                # OpenWrt ≤ 24.10
+apk add --allow-untrusted luci-app-live2d_*.apk   # OpenWrt ≥ 25.12
 ```
 
 安装后到「服务 → Live2D 看板娘」配置。

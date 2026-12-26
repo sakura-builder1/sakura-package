@@ -21,7 +21,10 @@
 
 ```sh
 # 方式一：ipk
+# OpenWrt ≤ 24.10
 opkg install luci-theme-sakura_*.ipk luci-i18n-sakura-zh-cn_*.ipk
+# OpenWrt ≥ 25.12
+apk add --allow-untrusted luci-theme-sakura_*.apk luci-i18n-sakura-zh-cn_*.apk
 
 # 方式二：编译进固件
 # 把本包放进 package/ 下（或你自己的 feed），然后在 .config 中启用：
