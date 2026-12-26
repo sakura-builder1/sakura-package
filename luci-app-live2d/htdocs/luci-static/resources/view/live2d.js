@@ -184,42 +184,40 @@ return view.extend({
 	},
 
 	uploadModel: function (file, onProgress) {
-		var CHUNK = 32768, sent = 0, seq = 0, id = null, self = this;
+		var id = null, tok = null;
 		var name = (file.name || 'model').replace(/\.zip$/i, '');
 
 		var callBegin = rpc.declare({ object: 'luci.sakura_live2d', method: 'upload_begin', params: [ 'name', 'size' ] });
-		var callChunk = rpc.declare({ object: 'luci.sakura_live2d', method: 'upload_chunk', params: [ 'id', 'seq', 'data' ] });
 		var callEnd   = rpc.declare({ object: 'luci.sakura_live2d', method: 'upload_end',   params: [ 'id', 'name' ] });
 		var callAbort = rpc.declare({ object: 'luci.sakura_live2d', method: 'upload_abort', params: [ 'id' ] });
 
-		function readSlice(start) {
+		/* 内网直传：一次 POST 把整个 zip 流式交给 cgi-bin/live2d-upload ✓ */
+		function postFile() {
 			return new Promise(function (res, rej) {
-				var fr = new FileReader();
-				fr.onload = function () { res(fr.result); };
-				fr.onerror = function () { rej(new Error('读取文件失败')); };
-				fr.readAsArrayBuffer(file.slice(start, start + CHUNK));
+				var xhr = new XMLHttpRequest();
+				xhr.open('POST', '/cgi-bin/live2d-upload?id=' + encodeURIComponent(id) + '&tok=' + encodeURIComponent(tok), true);
+				xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+				xhr.upload.onprogress = function (e) {
+					if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total));
+				};
+				xhr.onerror = function () { rej(new Error('网络中断')); };
+				xhr.onload = function () {
+					var r = null;
+					try { r = JSON.parse(xhr.responseText || '{}'); } catch (e) { }
+					if (xhr.status === 200 && r && r.ok) res(r);
+					else rej(new Error((r && r.error) || ('HTTP ' + xhr.status)));
+				};
+				xhr.send(file);
 			});
 		}
 
 		return Promise.resolve(callBegin(name, String(file.size))).then(function (r) {
 			if (!r || !r.ok) throw new Error((r && r.error) || '无法开始上传');
-			id = r.id;
-
-			var step = function () {
-				if (sent >= file.size) return Promise.resolve();
-				return readSlice(sent).then(function (buf) {
-					if (!buf) throw new Error('读取文件失败');
-					return callChunk(id, String(seq), self.b64(buf));
-				}).then(function (rr) {
-					if (!rr || !rr.ok) throw new Error((rr && rr.error) || '上传中断');
-					sent += CHUNK; seq++;
-					onProgress(Math.min(1, sent / file.size));
-					return step();
-				});
-			};
-
-			return step();
+			id = r.id; tok = r.tok;
+			if (!tok) throw new Error('服务端未返回上传令牌，请升级 luci-app-live2d');
+			return postFile();
 		}).then(function () {
+			onProgress(1);
 			return callEnd(id, name);
 		}).then(function (r2) {
 			if (!r2 || !r2.ok) throw new Error((r2 && r2.error) || '安装失败');
