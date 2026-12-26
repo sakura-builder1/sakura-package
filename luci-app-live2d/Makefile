@@ -14,7 +14,7 @@ LUCI_DEPENDS:=+luci-base +luci-theme-sakura +jsonfilter +curl +jshn +rpcd-mod-fi
 # rpcd-mod-file: 配置页保存/执行同步脚本
 # unzip:      上传模型 zip 时解压（busybox 的 unzip 也够用）
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=20261010
+PKG_RELEASE:=20261226
 
 include $(TOPDIR)/feeds/luci/luci.mk
 
